@@ -67,7 +67,7 @@
 <div class="wrap">
   <header>
     <h1>比特币每日分析 Agent <span class="en">Bitcoin Daily Analysis Agent</span></h1>
-    <p class="pitch">一个每天自动运行的 Claude agent：采集 7 项指标 → 按固定规则打分 → 给出当日定投动作。本页数据由 agent 每天生成并推送到 GitHub。<br><span class="en">A Claude agent that runs every day: collects 7 indicators, scores them with fixed rules, and outputs the day's DCA action. This page is updated by the agent daily.</span></p>
+    <p class="pitch">一个每天自动运行的 Claude agent：采集 7 项指标 → 按固定规则打分 → 给出当日定投动作。本页由云端定时任务（GitHub Actions）每天 08:10（UTC+8）自动更新，简报同步发送到企业微信群。<br><span class="en">A Claude agent that runs every day: collects 7 indicators, scores them with fixed rules, and outputs the day's DCA action. This page is refreshed daily by a GitHub Actions job, which also posts the brief to a WeCom group.</span></p>
     <div class="meta">
       <span class="pill" id="updated">数据加载中…</span>
       <a class="pill" href="https://github.com/peiwen272727/btc-daily-dashboard">GitHub 源码 / Source</a>
@@ -120,13 +120,13 @@
 
   <h2>它是怎么工作的 <span class="en">How it works</span></h2>
   <div class="how">
-    <div class="card step"><b>① 定时触发 Schedule</b><p>Claude 桌面应用的定时任务每天 08:15（UTC+8）启动 agent，正好在比特币日线收盘之后。</p></div>
-    <div class="card step"><b>② 确定性采集 Collect</b><p>agent 运行 PowerShell 脚本，从 Binance、alternative.me、Yahoo 拉取行情，计算均线、资金费率、OI 变化，并按规则打分。</p></div>
-    <div class="card step"><b>③ 联网补数 Research</b><p>没有免费接口的 ETF 资金流由 agent 用网页搜索查找；只有来源写明日期和数字才采用，否则留空并标注。</p></div>
-    <div class="card step"><b>④ 发布 Publish</b><p>agent 把结果上传到 Claude 仪表盘，同时推送到本仓库，更新这个演示页面。</p></div>
+    <div class="card step"><b>① 云端定时触发 Schedule</b><p>GitHub Actions 每天 00:10 UTC（北京时间 08:10，比特币日线收盘后）在云端运行，不依赖任何个人电脑。</p></div>
+    <div class="card step"><b>② 定点抓取与打分 Collect</b><p>PowerShell 脚本从 OKX、alternative.me、Yahoo 拉取行情，计算均线、资金费率、OI 变化，按固定规则打分。</p></div>
+    <div class="card step"><b>③ 发布与推送 Publish</b><p>结果提交到仓库，本页随之更新；简报发到企业微信群，任何一步失败都会在群里告警。</p></div>
+    <div class="card step"><b>④ 本机 Claude agent</b><p>另有一个本机 Claude agent 用同一脚本打分，并联网检索 ETF 资金流（只采用写明日期的数字），更新作者的私有仪表盘。</p></div>
   </div>
 
-  <footer>本页只做信息汇总与规则化提醒，不构成投资建议。 Not investment advice. · 数据：Binance、alternative.me、Yahoo Finance · <a href="https://github.com/peiwen272727/btc-daily-dashboard">MIT License</a></footer>
+  <footer>本页只做信息汇总与规则化提醒，不构成投资建议。 Not investment advice. · 数据：OKX / Binance、alternative.me、Yahoo Finance · <a href="https://github.com/peiwen272727/btc-daily-dashboard">MIT License</a></footer>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
@@ -199,7 +199,7 @@
     const r = rows[rows.length - 1];
     const ageH = generatedAt ? (Date.now() - Date.parse(generatedAt)) / 36e5 : null;
     const up = $('updated');
-    up.textContent = '数据截至 ' + r.date + ' 日线' + (generatedAt ? ' · 生成于 ' + generatedAt.replace('T', ' ').replace('Z', ' UTC') : '');
+    up.textContent = '数据截至 ' + r.date + ' 日线' + (r.market_source ? ' · 行情 ' + r.market_source : '') + (generatedAt ? ' · 生成于 ' + generatedAt.replace('T', ' ').replace('Z', ' UTC') : '');
     if (ageH != null && ageH > 48) { up.classList.add('stale'); up.textContent += ' · 超过 48 小时未更新'; }
 
     const lede = $('lede'); lede.replaceChildren();

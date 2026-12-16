@@ -1,0 +1,64 @@
+name: Daily BTC brief
+
+# 每天北京时间 08:10（UTC 00:10，比特币日线收盘后）在云端运行：
+# 采集并打分（OKX 行情）→ 提交 docs/data/history.json 更新演示页 → 发送企业微信简报。
+# Runs daily at 00:10 UTC: collect + score (OKX), commit demo data, send the WeCom brief.
+on:
+  schedule:
+    - cron: '10 0 * * *'
+  workflow_dispatch:
+    inputs:
+      notify:
+        description: 'Send the WeCom brief'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-btc
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect and score (OKX)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\collect.ps1 -Source okx -HistoryPath docs\data\history.json
+
+      - name: Commit demo data
+        shell: powershell
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data/history.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            $j = [IO.File]::ReadAllText("docs\data\history.json") | ConvertFrom-Json
+            $d = @($j.rows | Sort-Object date)[-1].date
+            git commit -m "data: daily update $d (cloud)"
+            git pull --rebase
+            git push
+            if ($LASTEXITCODE -ne 0) { throw "git push failed" }
+          } else {
+            Write-Output "No data change"
+          }
+
+      - name: Send WeCom brief
+        if: github.event_name == 'schedule' || inputs.notify
+        shell: powershell
+        env:
+          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\notify-wecom.ps1 -HistoryPath docs\data\history.json
+
+      - name: Notify failure
+        if: failure()
+        shell: powershell
+        env:
+          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\notify-wecom.ps1 -Failure "GitHub Actions daily workflow failed" -RunUrl "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

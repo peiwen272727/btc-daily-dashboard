@@ -3,57 +3,137 @@
 #   powershell -ExecutionPolicy Bypass -File collect.ps1                       # 采集今天（最近一根已收盘日线）
 #   powershell -ExecutionPolicy Bypass -File collect.ps1 -EtfFlowM 418 -EtfDate 2026-12-15 -EtfSource "The Block"
 #   powershell -ExecutionPolicy Bypass -File collect.ps1 -Backfill 90          # 回填历史（ETF 留空）
-# 输出: data\history.json  ({rows, meta})，按日期升序，每天一行；同一天重跑会覆盖该行。
+#   powershell -ExecutionPolicy Bypass -File collect.ps1 -Source okx -HistoryPath docs\data\history.json   # 云端（GitHub Actions）用法
+# 行情源 -Source: auto（默认，先 Binance，失败自动切 OKX）| binance | okx
+#   GitHub Actions 等美国云服务器访问 Binance 会被拒（HTTP 451），需用 okx。
+# 输出: data\history.json（或 -HistoryPath 指定的文件）({rows, meta})，按日期升序，每天一行；同一天重跑会覆盖该行。
 # 只读取公开行情接口，不登录、不下单。
 
 param(
   [int]$Backfill = 0,
   [Nullable[double]]$EtfFlowM = $null,
   [string]$EtfDate = '',
-  [string]$EtfSource = ''
+  [string]$EtfSource = '',
+  [ValidateSet('auto', 'binance', 'okx')][string]$Source = 'auto',
+  [string]$HistoryPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$dataDir = Join-Path $root 'data'
+if ($HistoryPath) {
+  $histPath = if ([IO.Path]::IsPathRooted($HistoryPath)) { $HistoryPath } else { Join-Path $root $HistoryPath }
+} else {
+  $histPath = Join-Path (Join-Path $root 'data') 'history.json'
+}
+$dataDir = Split-Path -Parent $histPath
 if (-not (Test-Path $dataDir)) { New-Item -ItemType Directory -Path $dataDir | Out-Null }
-$histPath = Join-Path $dataDir 'history.json'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 
-function Get-Json($url) { Invoke-RestMethod -Uri $url -TimeoutSec 30 }
+function Get-Json($url) {
+  for ($try = 1; $try -le 3; $try++) {
+    try { return Invoke-RestMethod -Uri $url -TimeoutSec 30 }
+    catch { if ($try -eq 3 -or "$($_.Exception.Message)" -match '\((403|451)\)') { throw }; Start-Sleep -Seconds (5 * $try) }
+  }
+}
 function Get-UtcDate([double]$ms) { [DateTimeOffset]::FromUnixTimeMilliseconds([long]$ms).UtcDateTime.ToString('yyyy-MM-dd') }
 function Round-N($v, $n) { if ($null -eq $v) { $null } else { [Math]::Round([double]$v, $n) } }
-
-# ---------- 1. 日线 K 线（Binance 现货 BTCUSDT，UTC 0 点收盘） ----------
-$kl = Get-Json 'https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1d&limit=1000'
 $todayUtc = [DateTime]::UtcNow.ToString('yyyy-MM-dd')
-$candles = @()
-foreach ($k in $kl) {
-  $d = Get-UtcDate $k[0]
-  if ($d -eq $todayUtc) { continue }   # 丢弃未收盘的当日 K 线
-  $candles += [pscustomobject]@{ date = $d; close = [double]::Parse($k[4], $inv); vol = [double]::Parse($k[5], $inv); qvol = [double]::Parse($k[7], $inv) }
+$needCandles = [Math]::Max($Backfill, 1) + 240
+
+# ---------- 1–3. 行情：日线 K 线、资金费率、未平仓量 ----------
+# 统一输出：$candles（按日期升序，已收盘）、$fundRates（日期 → 费率列表）、$oiSnaps（[时间戳毫秒, OI(BTC)] 列表）
+function Get-BinanceMarket {
+  $kl = Get-Json 'https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1d&limit=1000'
+  $c = @()
+  foreach ($k in $kl) {
+    $d = Get-UtcDate $k[0]; if ($d -eq $todayUtc) { continue }   # 丢弃未收盘的当日 K 线
+    $c += [pscustomobject]@{ date = $d; close = [double]::Parse($k[4], $inv); vol = [double]::Parse($k[5], $inv); qvol = [double]::Parse($k[7], $inv) }
+  }
+  $f = @{}
+  foreach ($x in (Get-Json 'https://fapi.binance.com/fapi/v1/fundingRate?symbol=BTCUSDT&limit=1000')) {
+    $d = Get-UtcDate $x.fundingTime; if (-not $f.ContainsKey($d)) { $f[$d] = @() }; $f[$d] += [double]::Parse($x.fundingRate, $inv)
+  }
+  $o = @()
+  try {
+    foreach ($x in (Get-Json 'https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1d&limit=30')) { $o += , @([long]$x.timestamp, [double]::Parse($x.sumOpenInterest, $inv)) }
+  } catch { Write-Warning "Binance OI 获取失败: $($_.Exception.Message)" }
+  @{ name = 'Binance'; candles = $c; funding = $f; oi = $o }
 }
+
+function Get-OkxMarket {
+  # 日线（UTC 对齐），每页最多 100 根，用 after 向更早翻页
+  $raw = @(); $after = ''
+  while ($raw.Count -lt $needCandles) {
+    $url = 'https://www.okx.com/api/v5/market/history-candles?instId=BTC-USDT&bar=1Dutc&limit=100' + $(if ($after) { "&after=$after" } else { '' })
+    $page = @((Get-Json $url).data); if ($page.Count -eq 0) { break }
+    $raw += $page; $after = $page[$page.Count - 1][0]
+  }
+  $c = @()
+  foreach ($k in ($raw | Sort-Object { [long]$_[0] })) {
+    if ($k[8] -ne '1') { continue }   # confirm=1 才是已收盘
+    $d = Get-UtcDate $k[0]; if ($d -eq $todayUtc) { continue }
+    $c += [pscustomobject]@{ date = $d; close = [double]::Parse($k[4], $inv); vol = [double]::Parse($k[5], $inv); qvol = [double]::Parse($k[7], $inv) }
+  }
+  # 资金费率（每 8 小时），按回填天数翻页
+  $f = @{}; $after = ''; $pages = [Math]::Ceiling(([Math]::Max($Backfill, 2) * 3) / 100.0)
+  for ($p = 0; $p -lt $pages; $p++) {
+    $url = 'https://www.okx.com/api/v5/public/funding-rate-history?instId=BTC-USDT-SWAP&limit=100' + $(if ($after) { "&after=$after" } else { '' })
+    $page = @((Get-Json $url).data); if ($page.Count -eq 0) { break }
+    foreach ($x in $page) {
+      $rate = if ($x.realizedRate) { $x.realizedRate } else { $x.fundingRate }
+      $d = Get-UtcDate $x.fundingTime; if (-not $f.ContainsKey($d)) { $f[$d] = @() }; $f[$d] += [double]::Parse($rate, $inv)
+    }
+    $after = $page[$page.Count - 1].fundingTime
+  }
+  # 未平仓量：优先合约 OI 历史（含 BTC 数量），失败则用 USD 计价的 OI 除以当日收盘价
+  $o = @()
+  try {
+    foreach ($x in (Get-Json 'https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=1D&limit=100').data) { $o += , @([long]$x[0], [double]::Parse($x[2], $inv)) }
+  } catch {
+    Write-Warning "OKX 合约 OI 历史获取失败，改用 USD 计价: $($_.Exception.Message)"
+    try {
+      $closeBy = @{}; foreach ($k in $c) { $closeBy[$k.date] = $k.close }
+      foreach ($x in (Get-Json 'https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-volume?ccy=BTC&period=1D').data) {
+        $d = ([DateTimeOffset]::FromUnixTimeMilliseconds([long]$x[0]).UtcDateTime.AddDays(-1)).ToString('yyyy-MM-dd')
+        if ($closeBy.ContainsKey($d)) { $o += , @([long]$x[0], [double]::Parse($x[1], $inv) / $closeBy[$d]) }
+      }
+    } catch { Write-Warning "OKX OI 获取失败: $($_.Exception.Message)" }
+  }
+  @{ name = 'OKX'; candles = $c; funding = $f; oi = $o }
+}
+
+$market = $null
+if ($Source -eq 'binance') { $market = Get-BinanceMarket }
+elseif ($Source -eq 'okx') { $market = Get-OkxMarket }
+else {
+  try { $market = Get-BinanceMarket }
+  catch { Write-Warning "Binance 不可用，切换到 OKX: $($_.Exception.Message)"; $market = Get-OkxMarket }
+}
+$marketName = $market.name
+$candles = @($market.candles)
+$fundByDate = $market.funding
+if ($candles.Count -lt 210) { throw "日线数量不足（$($candles.Count) 根），无法计算 200 日均线" }
 $idxByDate = @{}; for ($i = 0; $i -lt $candles.Count; $i++) { $idxByDate[$candles[$i].date] = $i }
 
 function Get-SMA($i, $n) { if ($i - $n + 1 -lt 0) { return $null }; $s = 0.0; for ($j = $i - $n + 1; $j -le $i; $j++) { $s += $candles[$j].close }; $s / $n }
 # STH 成本近似：155 日成交量加权均价（真实 STH 成本价需链上数据，这里是代理指标）
 function Get-VWAP($i, $n) { if ($i - $n + 1 -lt 0) { return $null }; $q = 0.0; $v = 0.0; for ($j = $i - $n + 1; $j -le $i; $j++) { $q += $candles[$j].qvol; $v += $candles[$j].vol }; if ($v -eq 0) { $null } else { $q / $v } }
-
-# ---------- 2. 资金费率（Binance USDT 永续，每 8 小时一次） ----------
-$fr = Get-Json 'https://fapi.binance.com/fapi/v1/fundingRate?symbol=BTCUSDT&limit=1000'
-$fundByDate = @{}
-foreach ($f in $fr) { $d = Get-UtcDate $f.fundingTime; if (-not $fundByDate.ContainsKey($d)) { $fundByDate[$d] = @() }; $fundByDate[$d] += [double]::Parse($f.fundingRate, $inv) }
 # 某日的费率 = 该 UTC 日内结算的费率均值（百分比）
 function Get-Funding($d) { if (-not $fundByDate.ContainsKey($d)) { return $null }; (($fundByDate[$d] | Measure-Object -Average).Average) * 100 }
 
-# ---------- 3. 未平仓量（Binance，仅保留最近 30 天） ----------
+# 某日收盘时的 OI = 不晚于次日 00:00 UTC 的最近一个快照（不同交易所快照时刻不同，统一按此取值）
+$oiSnaps = @($market.oi | Sort-Object { $_[0] })
 $oiByDate = @{}
-try {
-  $oi = Get-Json 'https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=1d&limit=30'
-  # 时间戳为当日 00:00 UTC 的快照，等于前一日收盘时的 OI
-  foreach ($o in $oi) { $d = ([DateTimeOffset]::FromUnixTimeMilliseconds([long]$o.timestamp).UtcDateTime.AddDays(-1)).ToString('yyyy-MM-dd'); $oiByDate[$d] = [double]::Parse($o.sumOpenInterest, $inv) }
-} catch { Write-Warning "OI 获取失败: $($_.Exception.Message)" }
+if ($oiSnaps.Count -gt 0) {
+  $firstSnap = $oiSnaps[0][0]
+  foreach ($k in $candles) {
+    $cut = ([DateTimeOffset]([DateTime]::SpecifyKind([DateTime]::ParseExact($k.date, 'yyyy-MM-dd', $inv).AddDays(1), 'Utc'))).ToUnixTimeMilliseconds()
+    if ($cut -lt $firstSnap) { continue }
+    $best = $null; foreach ($s in $oiSnaps) { if ($s[0] -le $cut) { $best = $s } else { break } }
+    if ($best -and ($cut - $best[0]) -le 86400000) { $oiByDate[$k.date] = $best[1] }
+  }
+}
 
 # ---------- 4. 恐惧贪婪指数 ----------
 $fngByDate = @{}
@@ -130,7 +210,8 @@ function Build-Row($d) {
     s_ma200 = $s1; s_sth = $s2; s_etf = 0; s_funding = $s4; s_oi = $s5; s_fng = $s6; s_macro = $s7
     score = 0; action = ''; overheat = $false; triggers = ''
     crossed_ma200 = ($null -ne $ma200Prev -and $null -ne $ma200 -and (($prev.close -lt $ma200Prev) -ne ($c.close -lt $ma200)))
-    crossed_sth = ($null -ne $sthPrev -and $null -ne $sth -and (($prev.close -lt $sthPrev) -ne ($c.close -lt $sth)))
+    market_source = $marketName
+    crossed_sth =($null -ne $sthPrev -and $null -ne $sth -and (($prev.close -lt $sthPrev) -ne ($c.close -lt $sth)))
   }
 }
 
@@ -176,7 +257,7 @@ $out = [ordered]@{
   rows = $final
   meta = @(
     @{ label = 'collect.ps1'; value = $scriptText; type = 'code'; lang = 'powershell' },
-    @{ label = '数据源'; value = 'Binance 现货日线/永续资金费率/OI；alternative.me 恐惧贪婪；Yahoo Finance 美元指数与纳指；ETF 净流入由每日 agent 联网检索后填入' },
+    @{ label = '数据源'; value = 'Binance 或 OKX（见每行 market_source）现货日线/永续资金费率/OI；alternative.me 恐惧贪婪；Yahoo Finance 美元指数与纳指；ETF 净流入由每日 agent 联网检索后填入' },
     @{ label = '生成时间'; value = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
   )
 }
@@ -184,5 +265,6 @@ $json = $out | ConvertTo-Json -Depth 6 -Compress
 [IO.File]::WriteAllText($histPath, $json, (New-Object Text.UTF8Encoding($false)))
 
 $last = $final[$final.Count - 1]
+Write-Output ("行情源: {0}" -f $marketName)
 Write-Output ("最新: {0} 收盘 {1} 总分 {2} 动作: {3} 触发: {4} ETF: {5}" -f $last.date, $last.close, $last.score, $last.action, $(if ($last.triggers) { $last.triggers } else { '无' }), $(if ($null -ne $last.etf_flow_musd) { $last.etf_flow_musd } else { '未填' }))
 Write-Output "行数: $($final.Count)  文件: $histPath"
