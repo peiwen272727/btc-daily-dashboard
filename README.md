@@ -1,182 +1,137 @@
-# 比特币每日分析 Agent + 仪表盘 · Bitcoin Daily Analysis Agent + Dashboard
+# 比特币每日分析 Agent · Bitcoin Daily Analysis Agent
 
-[中文](#中文) · [English](#english)
+[![Live demo](https://img.shields.io/badge/Live_demo-GitHub_Pages-2f6fdb)](https://peiwen272727.github.io/btc-daily-dashboard/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1-5391FE)
+![Claude agent](https://img.shields.io/badge/Agent-Claude-d97757)
 
-> ⚠️ 本项目只做信息汇总与规则化提醒，不会登录交易所或下单，也不构成投资建议。
-> This project only aggregates public data and applies fixed rules. It never logs in to an exchange or places orders, and it is not investment advice.
+**一个每天自动运行的 Claude agent：采集比特币 7 项指标 → 按固定规则打分 → 给出当日定投动作 → 发布到仪表盘。**
+**A Claude agent that runs every morning: it collects 7 Bitcoin indicators, scores them with fixed rules, decides the day's DCA action, and publishes a dashboard.**
 
----
+### 👉 在线演示 Live demo：https://peiwen272727.github.io/btc-daily-dashboard/
 
-## 中文
+打开即可查看，不需要安装或登录。数据由 agent 每天推送更新。
+No install or sign-in needed. The agent pushes fresh data every day.
 
-每天自动采集比特币的 7 项关键指标，按一套写死的规则打分（−7 到 +7），得出当天的定投动作，并可选地刷新一个 Claude 仪表盘。
+[![Dashboard screenshot](docs/assets/screenshot.png)](https://peiwen272727.github.io/btc-daily-dashboard/)
 
-### 有两种用法
-
-| 用法 | 需要什么 | 得到什么 |
-|---|---|---|
-| **A. 只用脚本** | Windows + PowerShell 5.1（系统自带） | 每天一行的 `data/history.json`：指标、得分、动作 |
-| **B. 完整版** | 用法 A + Claude 桌面应用（需要支持 Artifacts 和定时任务的套餐） | 自动联网补 ETF 数据，并维护一个带图表的在线仪表盘 |
-
-### 快速开始（用法 A：只用脚本）
-
-1. 下载代码：点 GitHub 页面上的 **Code → Download ZIP** 并解压，或者：
-   ```powershell
-   git clone https://github.com/peiwen272727/btc-daily-dashboard.git
-   cd btc-daily-dashboard
-   ```
-2. 回填最近 120 天的数据并查看结果：
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\collect.ps1 -Backfill 120
-   ```
-   输出类似：`最新: 2026-12-15 收盘 44306.35 总分 0 动作: 正常定投 触发: 恐贪指数极端（6）`
-3. 想每天自动运行，可以用 Windows 自带的任务计划程序（把路径换成你自己的）：
-   ```powershell
-   schtasks /Create /TN "BTC Daily" /SC DAILY /ST 08:15 /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\btc-daily-dashboard\collect.ps1"
-   ```
-   只用脚本时没有 ETF 数据，这一项会一直按 0 分计。需要的话可以手动补：
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\collect.ps1 -EtfFlowM -357.6 -EtfDate 2026-12-15 -EtfSource "Farside"
-   ```
-   单位是百万美元，流出写负数。
-
-### 完整版（用法 B：Claude 定时任务 + 仪表盘）
-
-1. 先完成用法 A 的第 1、2 步。
-2. **创建仪表盘**：在 Claude 桌面应用的 Code 标签里打开本仓库的文件夹，然后对 Claude 说：
-   > 用 dashboard/index.html 和 dashboard/dataset.json 创建一个 Data 类型的仪表盘，上传 data/history.json 作为数据文件，然后告诉我仪表盘的 slug 和链接。
-3. **创建定时任务**：在 Claude 桌面应用里打开 Scheduled，新建任务：
-   - 提示词：复制 `agent/prompt.template.md`，把 `{{PROJECT_DIR}}`、`{{ARTIFACT_SLUG}}`、`{{ARTIFACT_URL}}` 换成你自己的值
-   - 计划：每天 08:15（cron `15 8 * * *`，即比特币日线 UTC 0 点收盘之后；不在 UTC+8 时区请自行换算）
-   - 定时任务只在应用开着、电脑醒着的时候运行，错过的会在下次打开应用时补跑
-
-   也可以直接对 Claude 说："按 agent/prompt.template.md 帮我建一个每天 08:15 的定时任务，项目目录是 <路径>，仪表盘是 <链接>"。
-
-### 7 项指标与打分
-
-| # | 指标 | 数据源 | +1 | −1 |
-|---|---|---|---|---|
-| 1 | 价格 vs 200 日均线 | Binance 现货日线 | 高于均线 2% 以上且均线上行 | 低于均线 2% 以上且均线下行 |
-| 2 | 价格 vs STH 成本（近似） | 155 日成交量加权均价 | 高于 3% 以上 | 低于 3% 以上 |
-| 3 | 现货 ETF 净流入 | agent 联网检索 | > +2 亿美元 | < −2 亿美元 |
-| 4 | 资金费率（日均，每 8 小时） | Binance 永续 | 0 到 0.01% | > 0.05% 或 < −0.01% |
-| 5 | OI 24 小时变化 | Binance 永续 | 价格上涨且 OI 增加 2–10% | 价格横盘而 OI 增加超过 10% |
-| 6 | 恐惧贪婪指数（反向） | alternative.me | < 25 | > 75 |
-| 7 | 宏观 | Yahoo（美元指数、纳指） | 美元跌且纳指涨 | 美元涨且纳指跌超 1% |
-
-**决策规则**
-- 资金费率 > 0.05% 且恐贪指数 > 80 → 暂停加码，按计划分批止盈
-- 总分 ≤ −3 且恐贪指数 < 20 → 可执行预设加码（定投额的 1–2 倍）
-- 总分 ≥ +4 → 正常定投，不追加
-- 其余 → 正常定投
-
-**升级触发**（出现时当天做一次深度分析）：单日涨跌超过 ±8%、日线穿越 200 日均线或 STH 成本、恐贪指数低于 15 或高于 85、ETF 连续 5 次同向流动。
-
-想改阈值或规则，直接改 `collect.ps1`。
-
-### 项目结构
-
-```
-collect.ps1                 采集 + 打分脚本（PowerShell 5.1，无需 Python）
-agent/prompt.template.md    Claude 定时任务的提示词模板
-dashboard/index.html        仪表盘页面（Claude「Data」类型 artifact）
-dashboard/dataset.json      仪表盘需要写入的文档结构
-data/history.json           本地输出（已 gitignore）
-```
-
-### 已知局限
-
-- **STH 成本是近似值**：真实的短期持有者成本需要链上数据（Glassnode、CryptoQuant 等），两者可能相差较大。
-- **ETF 净流入经常缺失**：没有免费接口，只能靠搜索新闻，而且只采用写明日期的数字。
-- **全网清算额没有纳入**：没有免费数据源。
-- **OI 历史只有 30 天**：受 Binance 公开接口限制。
-- **部分地区无法访问 Binance 接口**：需要自行改用其他交易所的接口。
-- **中文乱码**：`collect.ps1` 必须保存为带 BOM 的 UTF-8，PowerShell 5.1 才能正确读取中文。
+> ⚠️ 只读公开数据、只做规则化提醒，不登录交易所、不下单，不构成投资建议。
+> Read-only public data and rule-based alerts. It never logs in to an exchange or trades. Not investment advice.
 
 ---
 
-## English
+## 给面试官的 2 分钟导览 · 2-minute tour for reviewers
 
-Every day this collects 7 key Bitcoin indicators, scores them with fixed rules (−7 to +7), outputs the day's DCA action, and optionally refreshes a Claude dashboard. Output text in the data file is in Chinese.
+| 想看什么 What | 去哪里 Where |
+|---|---|
+| 实际运行效果 Working result | [在线演示 Live demo](https://peiwen272727.github.io/btc-daily-dashboard/) |
+| agent 怎么工作 How the agent works | [工作原理 How it works](#how-it-works) |
+| 为什么这么设计 Design decisions | [设计取舍 Design decisions](#design-decisions) |
+| agent 的指令 The agent's instructions | [agent/prompt.template.md](agent/prompt.template.md) |
+| 采集与打分代码 Collection & scoring | [collect.ps1](collect.ps1) |
+| 输出长什么样 Sample output | [examples/](examples/) — 每日简报 + 120 天数据 |
+| 每天的运行记录 Daily run history | [提交记录 Commits](https://github.com/peiwen272727/btc-daily-dashboard/commits/main)（`data: daily update …`）|
 
-### Two ways to use it
+<a id="how-it-works"></a>
+## 工作原理 · How it works
 
-| Mode | Requirements | What you get |
-|---|---|---|
-| **A. Script only** | Windows + PowerShell 5.1 (built in) | `data/history.json`, one row per day with indicators, scores and action |
-| **B. Full setup** | Mode A + Claude desktop app (a plan with Artifacts and scheduled tasks) | Daily web search for ETF flows, plus a hosted dashboard with charts |
+```mermaid
+flowchart LR
+    A["⏰ Claude 定时任务<br/>Scheduled task<br/>每天 08:15 UTC+8"] --> B["🤖 Claude agent"]
+    B -->|"① 运行 run"| C["collect.ps1<br/>确定性采集 + 打分<br/>deterministic collect + score"]
+    C --> D[("Binance<br/>alternative.me<br/>Yahoo Finance")]
+    B -->|"② 网页搜索 web search"| E["ETF 净流入<br/>spot ETF flows"]
+    E -->|"写明日期才采用<br/>only dated figures"| C
+    C --> F["data/history.json"]
+    B -->|"③ 上传 upload"| G["Claude 仪表盘<br/>private dashboard"]
+    B -->|"④ git push"| H["GitHub Pages<br/>公开演示页 live demo"]
+```
 
-### Quick start (mode A: script only)
+1. **定时触发 Schedule**：Claude 桌面应用的定时任务每天 08:15（UTC+8）启动 agent，正好在比特币日线 UTC 0 点收盘之后。
+2. **确定性采集 Collect**：agent 运行 [collect.ps1](collect.ps1)，从公开接口拉取行情，计算均线、资金费率、OI 变化，并按规则打分，结果写入一行 JSON。
+3. **联网补数 Research**：现货 ETF 资金流没有免费接口，由 agent 用网页搜索查找。只有来源写明交易日和数字时才采用，否则留空并在页面上标注。
+4. **发布 Publish**：agent 把数据上传到作者私有的 Claude 仪表盘，同时运行 [publish-demo.ps1](publish-demo.ps1) 推送到本仓库，更新公开演示页。
 
-1. Get the code: **Code → Download ZIP** on GitHub and unzip it, or:
-   ```powershell
-   git clone https://github.com/peiwen272727/btc-daily-dashboard.git
-   cd btc-daily-dashboard
-   ```
-2. Backfill the last 120 days and see the result:
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\collect.ps1 -Backfill 120
-   ```
-3. To run it daily, use Windows Task Scheduler (replace the path with yours):
-   ```powershell
-   schtasks /Create /TN "BTC Daily" /SC DAILY /ST 08:15 /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\btc-daily-dashboard\collect.ps1"
-   ```
-   In script-only mode there is no ETF data, so that indicator always scores 0. You can add a value by hand:
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\collect.ps1 -EtfFlowM -357.6 -EtfDate 2026-12-15 -EtfSource "Farside"
-   ```
-   The unit is millions of USD; outflows are negative.
+<a id="design-decisions"></a>
+## 设计取舍 · Design decisions
 
-### Full setup (mode B: Claude scheduled task + dashboard)
+- **计算交给代码，判断交给 agent。** 均线、打分、决策规则都写在脚本里，同样的输入永远得到同样的结果，方便复查和回测。agent 只负责调度、联网检索和发布这些需要灵活处理的环节。
+  *Deterministic code does the math; the agent does what needs judgment (scheduling, web research, publishing). Same input, same score.*
+- **防止"编造数据"。** 网页搜索的结果只有在写明日期和数字时才采用。找不到就留空，按 0 分计，并在页面和简报里如实说明，而不是猜一个数。
+  *Search results are accepted only with an explicit date and figure. Otherwise the value stays empty and is labelled as missing.*
+- **近似值明确标注。** 短期持有者（STH）成本需要付费链上数据，这里用 155 日成交量加权均价代替，并在页面上注明是近似值。
+  *The STH cost basis is a clearly labelled 155-day VWAP proxy, since the real metric needs paid on-chain data.*
+- **安全边界。** agent 只读公开接口，不登录交易所、不下单、不转账，这些限制写在 agent 指令里。
+  *The agent only reads public APIs. No exchange login, orders or transfers; this is stated in its instructions.*
+- **失败如实报告。** 任何一步失败，agent 都在简报里写明是哪一步、什么错误，不上传半成品数据。演示页超过 48 小时未更新会显示提醒。
+  *Any failure is reported with the step and error, and no partial data is uploaded. The demo flags data older than 48 hours.*
+- **零依赖。** 只用 Windows 自带的 PowerShell 5.1，不需要 Python 或 Node；演示页是单个 HTML 文件加 d3。
+  *Only built-in Windows PowerShell 5.1; the demo is one HTML file plus d3.*
 
-1. Do steps 1 and 2 of mode A.
-2. **Create the dashboard**: open this folder in the Claude desktop app's Code tab and ask Claude:
-   > Create a Data-type dashboard from dashboard/index.html and dashboard/dataset.json, upload data/history.json as its data file, and tell me the dashboard's slug and link.
-3. **Create the scheduled task**: in the Claude desktop app, open Scheduled and add a task:
-   - Prompt: copy `agent/prompt.template.md` and replace `{{PROJECT_DIR}}`, `{{ARTIFACT_SLUG}}` and `{{ARTIFACT_URL}}` with your values
-   - Schedule: daily at 08:15 (cron `15 8 * * *`, just after the 00:00 UTC daily close; adjust if you are not in UTC+8)
-   - Scheduled tasks run only while the app is open and the computer is awake; a missed run happens the next time the app opens
+## 7 项指标与决策规则 · Indicators and rules
 
-### The 7 indicators
-
-| # | Indicator | Source | +1 | −1 |
+| # | 指标 Indicator | 数据源 Source | +1 | −1 |
 |---|---|---|---|---|
-| 1 | Price vs 200-day MA | Binance spot daily | More than 2% above and MA rising | More than 2% below and MA falling |
-| 2 | Price vs STH cost (proxy) | 155-day volume-weighted average price | More than 3% above | More than 3% below |
-| 3 | Spot ETF net flow | Agent web search | > +$200M | < −$200M |
-| 4 | Funding rate (daily average, per 8h) | Binance perpetual | 0 to 0.01% | > 0.05% or < −0.01% |
-| 5 | 24h open interest change | Binance perpetual | Price up and OI +2–10% | Price flat (±2%) and OI > +10% |
-| 6 | Fear & Greed Index (contrarian) | alternative.me | < 25 | > 75 |
-| 7 | Macro | Yahoo (DXY, Nasdaq) | DXY down and Nasdaq up | DXY up and Nasdaq down more than 1% |
+| 1 | 价格 vs 200 日均线 Price vs 200D MA | Binance 现货日线 | 高于均线 2%+ 且均线上行 | 低于均线 2%+ 且均线下行 |
+| 2 | 价格 vs STH 成本（近似） | 155 日 VWAP | 高于 3%+ | 低于 3%+ |
+| 3 | 现货 ETF 净流入 Spot ETF flow | agent 网页搜索 | > +2 亿美元 | < −2 亿美元 |
+| 4 | 资金费率 Funding（日均，每 8h） | Binance 永续 | 0 到 0.01% | > 0.05% 或 < −0.01% |
+| 5 | OI 24 小时变化 | Binance 永续 | 价格涨且 OI +2–10% | 价格横盘而 OI > +10% |
+| 6 | 恐惧贪婪指数 Fear & Greed（反向） | alternative.me | < 25 | > 75 |
+| 7 | 宏观 Macro | Yahoo（DXY、纳指） | 美元跌且纳指涨 | 美元涨且纳指跌超 1% |
 
-**Decision rules**
-- Funding > 0.05% and Fear & Greed > 80 → pause extra buys, take profit in stages as planned
-- Score ≤ −3 and Fear & Greed < 20 → extra buy allowed (1–2× the regular DCA amount)
-- Score ≥ +4 → regular DCA, no extra buys
-- Otherwise → regular DCA
+**决策规则 Decision rules**
+- 资金费率 > 0.05% 且恐贪 > 80 → 暂停加码，按计划分批止盈 *(pause extra buys, take profit in stages)*
+- 总分 ≤ −3 且恐贪 < 20 → 可执行预设加码，定投额的 1–2 倍 *(extra buy allowed, 1–2× DCA)*
+- 总分 ≥ +4 → 正常定投，不追加 *(regular DCA, no extra)*
+- 其余 → 正常定投 *(regular DCA)*
 
-**Escalation triggers** (do a deep review that day): daily move beyond ±8%, daily close crossing the 200-day MA or the STH cost proxy, Fear & Greed below 15 or above 85, ETF flows in the same direction 5 times in a row.
+**升级触发 Escalation triggers**：单日涨跌超过 ±8%、日线穿越 200 日均线或 STH 成本、恐贪低于 15 或高于 85、ETF 连续 5 次同向流动。
 
-All thresholds live in `collect.ps1`.
+## 自己运行 · Run it yourself
 
-### Project layout
+**A. 只用脚本 Script only**（Windows，无需安装 / no install）
 
-```
-collect.ps1                 Collection + scoring script (PowerShell 5.1, no Python)
-agent/prompt.template.md    Prompt template for the Claude scheduled task
-dashboard/index.html        Dashboard page (Claude "Data" artifact type)
-dashboard/dataset.json      Documents the dashboard needs
-data/history.json           Local output (gitignored)
+```powershell
+git clone https://github.com/peiwen272727/btc-daily-dashboard.git
+cd btc-daily-dashboard
+powershell -NoProfile -ExecutionPolicy Bypass -File .\collect.ps1 -Backfill 120
 ```
 
-### Known limitations
+输出示例 Example：`最新: 2026-12-15 收盘 44306.35 总分 0 动作: 正常定投 触发: 恐贪指数极端（6）`。结果在 `data/history.json`。
 
-- **The STH cost is a proxy.** The real short-term holder cost basis needs on-chain data (Glassnode, CryptoQuant), and the two can differ a lot.
-- **ETF flows are often missing.** There is no free API, so the agent relies on news search and only accepts figures with an explicit date.
-- **Liquidations are not included.** No free source was found.
-- **Open interest history covers only 30 days**, a limit of Binance's public API.
-- **Binance's API is blocked in some regions.** Switch to another exchange's API if needed.
-- **Garbled Chinese text**: `collect.ps1` must be saved as UTF-8 with BOM for PowerShell 5.1.
+- 每天自动运行 Daily run：`schtasks /Create /TN "BTC Daily" /SC DAILY /ST 08:15 /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\collect.ps1"`
+- 手动补 ETF Add ETF flow by hand（百万美元，流出为负 / $M, outflow negative）：`.\collect.ps1 -EtfFlowM -357.6 -EtfDate 2026-12-15 -EtfSource "Farside"`
+
+**B. 完整 agent 版 Full agent**（需要 Claude 桌面应用，套餐支持 Artifacts 和定时任务）
+
+1. 在 Claude 桌面应用的 Code 标签里打开本文件夹，对 Claude 说：
+   > 用 dashboard/index.html 和 dashboard/dataset.json 创建一个 Data 类型的仪表盘，上传 data/history.json 作为数据文件。
+2. 在 Scheduled 里新建每天 08:15 的任务（cron `15 8 * * *`），提示词用 [agent/prompt.template.md](agent/prompt.template.md)，把 `{{PROJECT_DIR}}`、`{{ARTIFACT_SLUG}}`、`{{ARTIFACT_URL}}` 换成你的值。
+3. 想同步公开演示页：fork 本仓库，在仓库设置里开启 GitHub Pages（Branch `main`，文件夹 `/docs`）。
+
+*English: open this folder in the Claude desktop app's Code tab and ask Claude to create a Data-type dashboard from `dashboard/index.html` and `dashboard/dataset.json`; then add a daily scheduled task using the prompt template. For your own public demo, fork the repo and enable GitHub Pages from `main` / `docs`.*
+
+## 项目结构 · Layout
+
+```
+collect.ps1                 采集 + 打分 · collect + score (PowerShell 5.1)
+publish-demo.ps1            推送演示数据 · push data to the demo page
+agent/prompt.template.md    agent 指令模板 · agent instructions (scheduled task prompt)
+dashboard/                  Claude 仪表盘页面与数据结构 · Claude dashboard page + dataset
+docs/                       GitHub Pages 公开演示页 · public demo (index.html + data/)
+examples/                   示例简报与数据 · sample brief and data
+```
+
+## 已知局限 · Known limitations
+
+- **STH 成本是近似值** — 真实值需要链上数据。 *STH cost is a proxy.*
+- **ETF 净流入经常缺失** — 没有免费接口，只采用写明日期的报道。 *ETF flows are often missing.*
+- **未纳入全网清算额** — 没有免费数据源。 *No liquidation data.*
+- **OI 历史只有 30 天** — Binance 公开接口限制。 *OI history covers 30 days.*
+- **部分地区无法访问 Binance 接口。** *Binance's API is blocked in some regions (including US cloud servers).*
+- **演示页依赖作者电脑每天运行** — 电脑关机时数据会暂停更新，页面会显示提醒。 *The demo updates only when the author's computer runs the agent.*
+- **中文乱码** — `collect.ps1` 必须是带 BOM 的 UTF-8。 *`collect.ps1` must be UTF-8 with BOM.*
 
 ## 许可证 · License
 

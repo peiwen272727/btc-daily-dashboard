@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>比特币每日分析 Agent · Live Demo</title>
+<meta name="description" content="一个每天自动运行的 Claude agent：采集比特币 7 项指标，按规则打分，给出当日定投动作。">
+<style>
+  :root {
+    --bg: #faf9f6; --panel: #ffffff; --fg: #1f1e1c; --muted: #6b6862; --line: #e6e3dc;
+    --ok: #1f7a4d; --bad: #b3362b; --warn: #a86a00; --c0: #2f6fdb; --c1: #c2410c; --c2: #7c3aed; --c3: #0f9d8a;
+    --grid: #ecebe6; --tipbg: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #171614; --panel: #201f1c; --fg: #ecebe6; --muted: #a29f97; --line: #34322e;
+      --ok: #4cc38a; --bad: #f07167; --warn: #f2b134; --c0: #6ea8ff; --c1: #ff8a4c; --c2: #b794f6; --c3: #3fd1bd;
+      --grid: #2a2926; --tipbg: #2a2926; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 20px 48px; }
+  header h1 { font-size: 28px; font-weight: 600; margin: 0 0 4px; }
+  .en { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .pitch { margin: 6px 0 12px; color: var(--fg); }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: 13px; margin-bottom: 20px; }
+  .pill { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; color: var(--muted); background: var(--panel); text-decoration: none; }
+  a.pill:hover { color: var(--fg); }
+  .pill.stale { color: var(--warn); border-color: var(--warn); }
+  .lede { font-size: 16px; margin: 0 0 20px; }
+  .lede b { font-weight: 600; }
+  .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .label { font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+  .big { font-size: 30px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .action { font-size: 19px; font-weight: 600; line-height: 1.35; }
+  .sub { font-size: 12px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .pos { color: var(--ok); } .neg { color: var(--bad); } .warn { color: var(--warn); }
+  h2 { font-size: 16px; font-weight: 600; margin: 0 0 10px; }
+  .note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding: 6px 8px; white-space: nowrap; }
+  td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+  .num { text-align: right; white-space: nowrap; }
+  .chart { position: relative; min-height: 220px; }
+  .chart svg { display: block; overflow: visible; }
+  .axis text { fill: var(--muted); font-size: 11px; }
+  .axis .domain, .axis line { stroke: var(--line); }
+  .axis line.gridline { stroke: var(--grid); }
+  .ref { stroke: var(--muted); stroke-dasharray: 3 3; opacity: .7; }
+  .reftext { fill: var(--muted); font-size: 11px; }
+  .tip { position: absolute; pointer-events: none; background: var(--tipbg); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.12); border-radius: 8px; padding: 6px 10px; font-size: 12px; white-space: nowrap; z-index: 2; font-variant-numeric: tabular-nums; }
+  .tip .d { color: var(--muted); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .key { display: inline-block; width: 14px; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }
+  ul.list { margin: 0; padding-left: 1.2em; }
+  .how { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .step b { display: block; margin-bottom: 4px; }
+  .step p { margin: 0; font-size: 13px; color: var(--muted); }
+  footer { font-size: 12px; color: var(--muted); margin-top: 24px; }
+  footer a { color: inherit; }
+  .error { color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>比特币每日分析 Agent <span class="en">Bitcoin Daily Analysis Agent</span></h1>
+    <p class="pitch">一个每天自动运行的 Claude agent：采集 7 项指标 → 按固定规则打分 → 给出当日定投动作。本页数据由 agent 每天生成并推送到 GitHub。<br><span class="en">A Claude agent that runs every day: collects 7 indicators, scores them with fixed rules, and outputs the day's DCA action. This page is updated by the agent daily.</span></p>
+    <div class="meta">
+      <span class="pill" id="updated">数据加载中…</span>
+      <a class="pill" href="https://github.com/peiwen272727/btc-daily-dashboard">GitHub 源码 / Source</a>
+      <a class="pill" href="https://github.com/peiwen272727/btc-daily-dashboard#how-it-works">工作原理 / How it works</a>
+    </div>
+  </header>
+
+  <p class="lede" id="lede">—</p>
+
+  <div class="grid4">
+    <div class="card"><p class="label">日线收盘价 · Daily close (BTCUSDT)</p><div class="big" id="k-close">—</div><div class="sub">较前一日 · vs prev <span id="k-chg">—</span></div></div>
+    <div class="card"><p class="label">每日总分 · Daily score (−7 ~ +7)</p><div class="big" id="k-score">—</div><div class="sub">≥ +4 偏多 bullish · ≤ −3 偏空 bearish</div></div>
+    <div class="card"><p class="label">今日动作 · Today's action</p><div class="action" id="k-action">—</div><div class="sub">只做定投类动作，不碰杠杆 · DCA only, no leverage</div></div>
+    <div class="card"><p class="label">恐惧贪婪指数 · Fear &amp; Greed</p><div class="big" id="k-fng">—</div><div class="sub">&lt; 25 恐惧 fear · &gt; 75 贪婪 greed</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>7 项打分明细 <span class="en">Scorecard</span></h2>
+      <div class="tablewrap"><table><thead><tr><th>指标 Indicator</th><th>今日数值 Value</th><th>规则 Rule</th><th class="num">得分</th></tr></thead><tbody id="scorecard"></tbody></table></div>
+      <p class="note" id="etf-missing" hidden>今日 ETF 净流入未获取（agent 只采用写明日期的数字），按 0 分计。</p>
+    </div>
+    <div class="card">
+      <h2>升级触发 <span class="en">Escalation triggers</span></h2>
+      <ul class="list" id="triggers"></ul>
+      <p class="note" id="no-triggers" hidden>今日没有触发升级条件。 No triggers today.</p>
+      <p class="note warn" id="overheat" hidden>资金费率过热且恐贪指数高于 80：暂停加码，按计划分批止盈。</p>
+      <p class="note">触发条件：单日涨跌超过 ±8%、日线穿越 200 日均线或 STH 成本（近似）、恐贪指数低于 15 或高于 85、ETF 连续 5 次同向流动。</p>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:18px">
+    <h2>价格与关键均线 <span class="en">Price &amp; key moving averages</span></h2>
+    <div class="legend"><span><i class="key" style="border-color:var(--c0)"></i>收盘价 Close</span><span><i class="key" style="border-color:var(--c1)"></i>200 日均线 200D MA</span><span><i class="key" style="border-color:var(--c2)"></i>STH 成本（近似）STH cost proxy</span><span><i class="key" style="border-color:var(--c3)"></i>50 日均线 50D MA</span></div>
+    <div class="chart" id="ch-price"></div>
+    <p class="note">STH 成本用 155 日成交量加权均价近似，真实值需要链上数据。 The STH cost is a 155-day VWAP proxy.</p>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h2>每日总分 <span class="en">Daily score</span></h2><div class="chart" id="ch-score"></div></div>
+    <div class="card"><h2>恐惧贪婪指数 <span class="en">Fear &amp; Greed</span></h2><div class="chart" id="ch-fng"></div></div>
+    <div class="card"><h2>资金费率（每 8 小时，日均）<span class="en">Funding rate</span></h2><div class="chart" id="ch-funding"></div><p class="note">0–0.01% 健康，&gt; 0.05% 过热，&lt; −0.01% 空头拥挤。</p></div>
+    <div class="card"><h2>现货 ETF 净流入（百万美元）<span class="en">Spot ETF net flow ($M)</span></h2><div class="chart" id="ch-etf"></div><p class="note">由 agent 每日联网检索填入；回填的历史日期没有这项数据。</p></div>
+  </div>
+
+  <div class="card" style="margin-bottom:18px">
+    <h2>最近 14 天 <span class="en">Last 14 days</span></h2>
+    <div class="tablewrap"><table><thead><tr><th>日期</th><th class="num">收盘</th><th class="num">涨跌 %</th><th class="num">总分</th><th>动作</th><th class="num">ETF ($M)</th><th>ETF 来源</th><th>触发</th></tr></thead><tbody id="recent"></tbody></table></div>
+  </div>
+
+  <h2>它是怎么工作的 <span class="en">How it works</span></h2>
+  <div class="how">
+    <div class="card step"><b>① 定时触发 Schedule</b><p>Claude 桌面应用的定时任务每天 08:15（UTC+8）启动 agent，正好在比特币日线收盘之后。</p></div>
+    <div class="card step"><b>② 确定性采集 Collect</b><p>agent 运行 PowerShell 脚本，从 Binance、alternative.me、Yahoo 拉取行情，计算均线、资金费率、OI 变化，并按规则打分。</p></div>
+    <div class="card step"><b>③ 联网补数 Research</b><p>没有免费接口的 ETF 资金流由 agent 用网页搜索查找；只有来源写明日期和数字才采用，否则留空并标注。</p></div>
+    <div class="card step"><b>④ 发布 Publish</b><p>agent 把结果上传到 Claude 仪表盘，同时推送到本仓库，更新这个演示页面。</p></div>
+  </div>
+
+  <footer>本页只做信息汇总与规则化提醒，不构成投资建议。 Not investment advice. · 数据：Binance、alternative.me、Yahoo Finance · <a href="https://github.com/peiwen272727/btc-daily-dashboard">MIT License</a></footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const P = d3.utcParse('%Y-%m-%d');
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const money = (v) => (v == null ? '—' : '$' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }));
+  const signed = (v, d, s) => (v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(d) + (s || ''));
+  const cls = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+  const setText = (id, text, c) => { const el = $(id); el.textContent = text; el.classList.remove('pos', 'neg'); if (c) el.classList.add(c); };
+
+  function chart(el, opt) {
+    el.replaceChildren();
+    const rows = opt.rows.filter((r) => opt.series.some((s) => r[s.key] != null));
+    if (!rows.length) { el.textContent = opt.empty || '暂无数据'; return; }
+    const W = Math.max(260, el.clientWidth), H = opt.height || 220, m = { t: 10, r: 12, b: 24, l: 8 };
+    const x = d3.scaleUtc().domain(d3.extent(rows, (r) => P(r.date)));
+    const vals = rows.flatMap((r) => opt.series.map((s) => r[s.key])).filter((v) => v != null).map(Number).concat((opt.refs || []).map((r) => r.y));
+    let dom = opt.domain || d3.extent(vals);
+    if (opt.bars) dom = [Math.min(0, dom[0]), Math.max(0, dom[1])];
+    const y = d3.scaleLinear().domain(dom).nice().range([H - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', opt.label);
+    const gy = svg.append('g').attr('class', 'axis').call(d3.axisLeft(y).ticks(5).tickFormat(opt.yFmt).tickSize(0));
+    let mw = 0; gy.selectAll('text').each(function () { mw = Math.max(mw, this.getComputedTextLength()); });
+    m.l = Math.ceil(mw) + 10;
+    gy.attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(opt.yFmt).tickSize(-(W - m.l - m.r)));
+    gy.select('.domain').remove(); gy.selectAll('line').attr('class', 'gridline');
+    x.range([m.l + (opt.bars ? 4 : 0), W - m.r - (opt.bars ? 4 : 0)]);
+    svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`)
+      .call(d3.axisBottom(x).ticks(Math.max(2, Math.floor((W - m.l) / 80))).tickFormat(d3.utcFormat('%m-%d')).tickSizeOuter(0));
+    (opt.refs || []).forEach((ref) => {
+      if (ref.y < y.domain()[0] || ref.y > y.domain()[1]) return;
+      svg.append('line').attr('class', 'ref').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(ref.y)).attr('y2', y(ref.y));
+      svg.append('text').attr('class', 'reftext').attr('x', W - m.r).attr('y', y(ref.y) - 3).attr('text-anchor', 'end').text(ref.label);
+    });
+    if (opt.bars) {
+      const s = opt.series[0];
+      const step = (W - m.l - m.r) / Math.max(1, (x.domain()[1] - x.domain()[0]) / 864e5 + 1);
+      const bw = Math.max(1, Math.min(14, step * 0.7));
+      svg.append('g').selectAll('rect').data(rows.filter((r) => r[s.key] != null)).join('rect')
+        .attr('x', (r) => x(P(r.date)) - bw / 2).attr('width', bw)
+        .attr('y', (r) => y(Math.max(0, r[s.key]))).attr('height', (r) => Math.abs(y(r[s.key]) - y(0)))
+        .attr('fill', (r) => opt.barColor(r[s.key]));
+    } else {
+      opt.series.forEach((s) => {
+        svg.append('path').datum(rows)
+          .attr('d', d3.line().defined((r) => r[s.key] != null).x((r) => x(P(r.date))).y((r) => y(r[s.key])))
+          .attr('fill', 'none').attr('stroke', css(s.color)).attr('stroke-width', s.width || 1.5);
+      });
+    }
+    const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true; el.appendChild(tip);
+    const guide = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).attr('stroke', css('--muted')).style('display', 'none');
+    const bis = d3.bisector((r) => P(r.date)).center;
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+      .on('pointermove', (ev) => {
+        const r = rows[bis(rows, x.invert(d3.pointer(ev)[0]))]; if (!r) return;
+        const cx = x(P(r.date)); guide.attr('x1', cx).attr('x2', cx).style('display', null);
+        tip.replaceChildren();
+        const d = document.createElement('div'); d.className = 'd'; d.textContent = r.date; tip.appendChild(d);
+        opt.series.forEach((s) => { const l = document.createElement('div'); l.textContent = s.label + '：' + (r[s.key] == null ? '—' : opt.tipFmt(r[s.key])); tip.appendChild(l); });
+        tip.hidden = false;
+        const tw = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(W - tw, cx + 10 + tw > W ? cx - tw - 10 : cx + 10)) + 'px'; tip.style.top = m.t + 'px';
+      })
+      .on('pointerleave', () => { tip.hidden = true; guide.style('display', 'none'); });
+  }
+
+  function render(rows, generatedAt) {
+    const r = rows[rows.length - 1];
+    const ageH = generatedAt ? (Date.now() - Date.parse(generatedAt)) / 36e5 : null;
+    const up = $('updated');
+    up.textContent = '数据截至 ' + r.date + ' 日线' + (generatedAt ? ' · 生成于 ' + generatedAt.replace('T', ' ').replace('Z', ' UTC') : '');
+    if (ageH != null && ageH > 48) { up.classList.add('stale'); up.textContent += ' · 超过 48 小时未更新'; }
+
+    const lede = $('lede'); lede.replaceChildren();
+    const parts = ['截至 ', [r.date], ' 日线收盘，比特币收于 ', [money(r.close)], '，每日总分 ', [(r.score > 0 ? '+' : '') + r.score, cls(r.score)], '，按规则今日动作：', [r.action], '。'];
+    parts.forEach((p) => { if (typeof p === 'string') lede.appendChild(document.createTextNode(p)); else { const b = document.createElement('b'); b.textContent = p[0]; if (p[1]) b.className = p[1]; lede.appendChild(b); } });
+
+    setText('k-close', money(r.close));
+    setText('k-chg', signed(r.change_pct, 2, '%'), cls(r.change_pct));
+    setText('k-score', (r.score > 0 ? '+' : '') + r.score, cls(r.score));
+    setText('k-action', r.action);
+    setText('k-fng', r.fng == null ? '—' : String(r.fng));
+
+    const pct = (v) => signed(v, 2, '%');
+    const sc = [
+      ['价格 vs 200 日均线', money(r.close) + ' / ' + money(r.ma200) + '（' + pct(r.ma200_dist_pct) + '）', '高 2%+ 且均线上行 +1；低 2%+ 且均线下行 −1', r.s_ma200],
+      ['价格 vs STH 成本（近似）', money(r.sth_cost_proxy) + '（' + pct(r.sth_dist_pct) + '）', '高 3%+ +1；低 3%+ −1', r.s_sth],
+      ['ETF 净流入', r.etf_flow_musd == null ? '未获取' : signed(r.etf_flow_musd, 1, '') + ' $M（' + (r.etf_date || '') + '）', '> +200 +1；< −200 −1', r.s_etf],
+      ['资金费率', r.funding_pct == null ? '—' : Number(r.funding_pct).toFixed(4) + '%', '0–0.01% +1；> 0.05% 或 < −0.01% −1', r.s_funding],
+      ['OI 24 小时变化', r.oi_change_pct == null ? '—' : pct(r.oi_change_pct) + '（价格 ' + pct(r.change_pct) + '）', '横盘且 OI > +10% −1；价涨且 OI +2–10% +1', r.s_oi],
+      ['恐惧贪婪指数', r.fng == null ? '—' : String(r.fng), '< 25 +1；> 75 −1', r.s_fng],
+      ['宏观（美元/纳指）', 'DXY ' + pct(r.dxy_change_pct) + '，纳指 ' + pct(r.nasdaq_change_pct), 'DXY 跌且纳指涨 +1；DXY 涨且纳指跌超 1% −1', r.s_macro]
+    ];
+    const tb = $('scorecard'); tb.replaceChildren();
+    sc.forEach(([a, b, c, s]) => {
+      const tr = document.createElement('tr');
+      [a, b, c].forEach((t) => { const td = document.createElement('td'); td.textContent = t; tr.appendChild(td); });
+      const td = document.createElement('td'); td.className = 'num ' + cls(s); td.textContent = (s > 0 ? '+' : '') + s; tr.appendChild(td);
+      tb.appendChild(tr);
+    });
+    $('etf-missing').hidden = r.etf_flow_musd != null;
+
+    const ul = $('triggers'); ul.replaceChildren();
+    (r.triggers ? String(r.triggers).split('；').filter(Boolean) : []).forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+    $('no-triggers').hidden = !!r.triggers;
+    $('overheat').hidden = !r.overheat;
+
+    const rec = $('recent'); rec.replaceChildren();
+    rows.slice(-14).reverse().forEach((x) => {
+      const tr = document.createElement('tr');
+      [[x.date, ''], [money(x.close), 'num'], [signed(x.change_pct, 2, ''), 'num ' + cls(x.change_pct)], [(x.score > 0 ? '+' : '') + x.score, 'num ' + cls(x.score)], [x.action, ''],
+        [x.etf_flow_musd == null ? '—' : String(x.etf_flow_musd), 'num'], [x.etf_source || '—', ''], [x.triggers || '—', '']]
+        .forEach(([t, c]) => { const td = document.createElement('td'); td.className = c; td.textContent = t; tr.appendChild(td); });
+      rec.appendChild(tr);
+    });
+
+    const draw = () => {
+      const short$ = (v) => '$' + d3.format('.3~s')(v).replace('k', 'K');
+      chart($('ch-price'), { rows, height: 260, label: '收盘价与均线', yFmt: short$, tipFmt: (v) => money(v), series: [
+        { key: 'close', label: '收盘价', color: '--c0', width: 2 }, { key: 'ma200', label: '200 日均线', color: '--c1' },
+        { key: 'sth_cost_proxy', label: 'STH 成本（近似）', color: '--c2' }, { key: 'ma50', label: '50 日均线', color: '--c3' }] });
+      chart($('ch-score'), { rows, bars: true, domain: [-7, 7], label: '每日总分', yFmt: d3.format('+d'), tipFmt: (v) => (v > 0 ? '+' : '') + v,
+        refs: [{ y: 4, label: '+4' }, { y: -3, label: '−3' }], barColor: (v) => (v < 0 ? css('--bad') : css('--c0')), series: [{ key: 'score', label: '总分' }] });
+      chart($('ch-fng'), { rows, domain: [0, 100], label: '恐惧贪婪指数', yFmt: d3.format('d'), tipFmt: String,
+        refs: [{ y: 25, label: '恐惧 25' }, { y: 75, label: '贪婪 75' }], series: [{ key: 'fng', label: '恐贪指数', color: '--c0', width: 2 }] });
+      chart($('ch-funding'), { rows, bars: true, label: '资金费率', yFmt: (v) => d3.format('.3~f')(v) + '%', tipFmt: (v) => Number(v).toFixed(4) + '%',
+        refs: [{ y: 0.01, label: '0.01%' }, { y: 0.05, label: '0.05%' }], barColor: (v) => (v > 0.05 || v < -0.01 ? css('--bad') : css('--c0')), series: [{ key: 'funding_pct', label: '资金费率' }] });
+      chart($('ch-etf'), { rows, bars: true, label: 'ETF 净流入', empty: '暂无 ETF 数据，agent 每日运行后逐日补充。', yFmt: (v) => d3.format('~s')(v), tipFmt: (v) => signed(v, 1, ' $M'),
+        refs: [{ y: 200, label: '+200' }, { y: -200, label: '−200' }], barColor: (v) => (v < 0 ? css('--bad') : css('--c0')), series: [{ key: 'etf_flow_musd', label: '净流入' }] });
+    };
+    draw();
+    let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(draw, 150); });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  }
+
+  fetch('data/history.json', { cache: 'no-store' })
+    .then((res) => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+    .then((j) => {
+      const rows = (j.rows || []).slice().sort((a, b) => (a.date < b.date ? -1 : 1));
+      if (!rows.length) throw new Error('没有数据');
+      const gen = (j.meta || []).find((m) => m.label === '生成时间');
+      render(rows, gen ? gen.value : null);
+    })
+    .catch((e) => { const el = $('lede'); el.textContent = '数据加载失败：' + e.message; el.className = 'lede error'; $('updated').textContent = '数据加载失败'; });
+})();
+</script>
+</body>
+</html>
