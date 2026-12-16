@@ -77,3 +77,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\collect.ps1 -EtfFlowM -357
 - **全网清算额没有纳入**：没有免费数据源。
 - **OI 历史只有 30 天**：Binance 公开接口的限制，回填更早的日期时 OI 为空。
 - **部分地区无法访问 Binance 接口**：需要自行改用其他交易所的接口。
+
+## 许可证
+
+[MIT](LICENSE)
