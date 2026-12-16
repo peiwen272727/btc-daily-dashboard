@@ -1,0 +1,12 @@
+{
+  "dash/meta": { "title": "比特币每日仪表盘", "lang": "zh-CN" },
+  "datasets/btc_daily": {
+    "title": "BTC 每日指标与打分",
+    "description": "本机每日 agent 运行 collect.ps1 采集的日线、衍生品、情绪与宏观指标，以及按决策规则算出的得分和动作。",
+    "source": { "kind": "file", "url": "<upload_asset 返回的 /_blob/... 地址>", "name": "history.json", "format": "json" },
+    "updated": { "at": "<当前 UTC 时间 ISO>", "by": "collect.ps1" },
+    "schedule": "每天北京时间 08:15 左右由本机定时任务重新采集并上传",
+    "staleAfterHours": 48
+  },
+  "files/index.html": { "text": "<dashboard/index.html 的全文>" }
+}

@@ -1,0 +1,361 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+  .bd-wrap { font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+  .bd-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0 0 var(--cds-gap-xs); }
+  .bd-lede { font-size: var(--cds-font-size-body); color: var(--color-fg); margin: 0 0 var(--cds-gap-lg); line-height: 1.6; }
+  .bd-lede b { font-weight: var(--cds-font-weight-medium); }
+  .bd-grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--cds-gap-md); margin-bottom: var(--cds-gap-lg); }
+  .bd-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--cds-gap-md); margin-bottom: var(--cds-gap-lg); }
+  .bd-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; }
+  .bd-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: 0 0 var(--cds-gap-xs); }
+  .bd-big { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .bd-action { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); line-height: 1.3; }
+  .bd-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-top: var(--cds-gap-xs); font-variant-numeric: tabular-nums; }
+  .bd-pos { color: var(--color-ok); }
+  .bd-neg { color: var(--color-bad); }
+  .bd-warn { color: var(--color-warn); }
+  .bd-h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-sm); }
+  .bd-note { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: var(--cds-gap-xs) 0 0; line-height: 1.5; }
+  .bd-tablewrap { overflow-x: auto; }
+  .bd-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+  .bd-table th { text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); border-bottom: 1px solid var(--color-border-line); padding: var(--cds-pad-xs) var(--cds-pad-sm); white-space: nowrap; }
+  .bd-table td { border-bottom: 1px solid var(--color-border-line); padding: var(--cds-pad-xs) var(--cds-pad-sm); vertical-align: top; }
+  .bd-table td.bd-num, .bd-table th.bd-num { text-align: right; white-space: nowrap; }
+  .bd-chart { position: relative; min-height: 220px; }
+  .bd-chart svg { display: block; overflow: visible; }
+  .bd-axis text { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
+  .bd-axis .domain, .bd-axis line { stroke: var(--cds-chart-axis); }
+  .bd-axis line.bd-gridline { stroke: var(--cds-chart-grid); }
+  .bd-ref { stroke: var(--cds-chart-reference); stroke-dasharray: 3 3; }
+  .bd-reftext { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); }
+  .bd-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: var(--cds-pad-xs) var(--cds-pad-sm); font-size: var(--cds-font-size-caption); white-space: nowrap; z-index: 2; font-variant-numeric: tabular-nums; }
+  .bd-tip .bd-tipdate { color: var(--cds-text-secondary); }
+  .bd-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-bottom: var(--cds-gap-xs); }
+  .bd-key { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }
+  .bd-list { margin: 0; padding-left: 1.2em; line-height: 1.7; }
+  .bd-details summary { cursor: pointer; font-weight: var(--cds-font-weight-medium); }
+  .bd-details { font-size: var(--cds-font-size-caption); line-height: 1.7; color: var(--color-fg); }
+</style>
+
+<div class="bd-wrap">
+  <h1 class="bd-title" id="top">比特币每日仪表盘</h1>
+  <p class="bd-lede" id="takeaway">截至 <b data-draw="t_date" data-source="latest" data-field="date" data-row="0">—</b> 日线收盘（北京时间次日 08:00），比特币收于 <b data-draw="t_close" data-source="latest" data-field="close" data-row="0">—</b>，每日总分 <b data-draw="t_score" data-source="latest" data-field="score" data-row="0">—</b>（范围 −7 到 +7），按规则今日动作：<b data-draw="t_action" data-source="latest" data-field="action" data-row="0">—</b>。</p>
+
+  <div class="bd-grid4" id="headline">
+    <div class="bd-card" id="card-close" data-embeddable>
+      <p class="bd-label">日线收盘价（Binance BTCUSDT）</p>
+      <div class="bd-big" data-draw="c_close" data-source="latest" data-field="close" data-row="0">—</div>
+      <div class="bd-sub">较前一日 <span data-draw="c_chg" data-source="latest" data-field="change_pct" data-row="0">—</span></div>
+    </div>
+    <div class="bd-card" id="card-score" data-embeddable>
+      <p class="bd-label">每日总分（7 项，各 −1/0/+1）</p>
+      <div class="bd-big" data-draw="c_score" data-source="latest" data-field="score" data-row="0">—</div>
+      <div class="bd-sub">≥ +4 偏多 · ≤ −3 偏空</div>
+    </div>
+    <div class="bd-card" id="card-action" data-embeddable>
+      <p class="bd-label">今日动作（决策规则）</p>
+      <div class="bd-action" data-draw="c_action" data-source="latest" data-field="action" data-row="0">—</div>
+      <div class="bd-sub">只执行定投类动作，不碰杠杆</div>
+    </div>
+    <div class="bd-card" id="card-fng" data-embeddable>
+      <p class="bd-label">恐惧贪婪指数（0–100）</p>
+      <div class="bd-big" data-draw="c_fng" data-source="latest" data-field="fng" data-row="0">—</div>
+      <div class="bd-sub">&lt; 25 恐惧 · &gt; 75 贪婪</div>
+    </div>
+  </div>
+
+  <div class="bd-grid2">
+    <div class="bd-card" id="scorecard-card" data-embeddable>
+      <h2 class="bd-h2" id="scorecard">7 项打分明细</h2>
+      <div class="bd-tablewrap">
+        <table class="bd-table" data-source="scorecard" data-row-key="indicator" aria-label="7 项打分明细">
+          <thead><tr><th data-field="indicator">指标</th><th data-field="value">今日数值</th><th data-field="rule">规则</th><th class="bd-num" data-field="score">得分</th></tr></thead>
+          <tbody data-draw="score_rows"></tbody>
+        </table>
+      </div>
+      <p class="bd-note" id="etf-missing" hidden>今日 ETF 净流入暂未获取，这一项按 0 分计。</p>
+    </div>
+    <div class="bd-card" id="alerts-card" data-embeddable>
+      <h2 class="bd-h2" id="alerts">升级触发（需当天做深度分析）</h2>
+      <ul class="bd-list" data-draw="triggers" data-source="latest" data-field="triggers" data-row="0"></ul>
+      <p class="bd-note" id="no-triggers" hidden>今日没有触发升级条件，按日常流程执行即可。</p>
+      <p class="bd-note bd-warn" id="overheat-note" hidden>资金费率过热且恐贪指数高于 80：暂停加码，按计划分批止盈。</p>
+      <p class="bd-note">触发条件：单日涨跌超过 ±8%、日线穿越 200 日均线或 STH 成本（近似）、恐贪指数低于 15 或高于 85、ETF 连续 5 次同向流动。全网清算额暂无免费数据源，请自行到 Coinglass 查看。</p>
+    </div>
+  </div>
+
+  <div class="bd-card" id="price-card" data-embeddable style="margin-bottom: var(--cds-gap-lg);">
+    <h2 class="bd-h2" id="price">价格与关键均线</h2>
+    <div class="bd-legend"><span><i class="bd-key" data-key-color="0"></i>收盘价</span><span><i class="bd-key" data-key-color="1"></i>200 日均线</span><span><i class="bd-key" data-key-color="2"></i>STH 成本（近似）</span><span><i class="bd-key" data-key-color="3"></i>50 日均线</span></div>
+    <div class="bd-chart" data-draw="price_chart" data-source="btc_daily"></div>
+    <p class="bd-note">STH 成本（近似）用 155 日成交量加权均价代替。真实的短期持有者成本需要链上数据，两者可能相差较大。</p>
+  </div>
+
+  <div class="bd-grid2">
+    <div class="bd-card" id="score-card" data-embeddable>
+      <h2 class="bd-h2" id="score-history">每日总分走势</h2>
+      <div class="bd-chart" data-draw="score_chart" data-source="btc_daily"></div>
+      <p class="bd-note">回填的历史日期没有 ETF 数据，这些天的 ETF 项按 0 分计。</p>
+    </div>
+    <div class="bd-card" id="fng-card" data-embeddable>
+      <h2 class="bd-h2" id="fng-history">恐惧贪婪指数</h2>
+      <div class="bd-chart" data-draw="fng_chart" data-source="btc_daily"></div>
+    </div>
+    <div class="bd-card" id="funding-card" data-embeddable>
+      <h2 class="bd-h2" id="funding-history">资金费率（每 8 小时，日均）</h2>
+      <div class="bd-chart" data-draw="funding_chart" data-source="btc_daily"></div>
+      <p class="bd-note">0 到 0.01% 为健康，高于 0.05% 为过热，低于 −0.01% 说明空头拥挤。</p>
+    </div>
+    <div class="bd-card" id="etf-card" data-embeddable>
+      <h2 class="bd-h2" id="etf-history">现货 ETF 净流入（百万美元）</h2>
+      <div class="bd-chart" data-draw="etf_chart" data-source="btc_daily"></div>
+      <p class="bd-note">每日 agent 联网检索最近一个美股交易日的净流入后填入，来源记录在下表。</p>
+    </div>
+  </div>
+
+  <div class="bd-card" id="recent-card" style="margin-bottom: var(--cds-gap-lg);">
+    <h2 class="bd-h2" id="recent">最近 14 天日志</h2>
+    <div class="bd-tablewrap">
+      <table class="bd-table" data-source="btc_daily" data-row-key="date" aria-label="最近 14 天日志">
+        <thead><tr><th data-field="date">日期</th><th class="bd-num" data-field="close">收盘</th><th class="bd-num" data-field="change_pct">涨跌 %</th><th class="bd-num" data-field="score">总分</th><th data-field="action">动作</th><th class="bd-num" data-field="etf_flow_musd">ETF（百万美元）</th><th data-field="etf_source">ETF 来源</th><th data-field="triggers">触发</th></tr></thead>
+        <tbody data-draw="recent"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <details class="bd-details" id="rules">
+    <summary>打分规则与数据来源</summary>
+    <ul class="bd-list">
+      <li>价格 vs 200 日均线：高于均线 2% 以上且均线较 20 天前上行记 +1；低于 2% 以上且均线下行记 −1；其余记 0。</li>
+      <li>价格 vs STH 成本（近似）：高于 3% 以上记 +1，低于 3% 以上记 −1。</li>
+      <li>ETF 净流入：超过 +2 亿美元记 +1，低于 −2 亿美元记 −1，未获取记 0。</li>
+      <li>资金费率（日均，每 8 小时）：0 到 0.01% 记 +1；高于 0.05% 或低于 −0.01% 记 −1。</li>
+      <li>OI 24 小时变化：价格横盘（±2% 内）而 OI 增加超过 10% 记 −1；价格上涨且 OI 温和增加 2–10% 记 +1。</li>
+      <li>恐惧贪婪（反向）：低于 25 记 +1，高于 75 记 −1。</li>
+      <li>宏观：美元指数下跌且纳指上涨记 +1；美元指数上涨且纳指跌超 1% 记 −1。</li>
+      <li>动作：资金费率高于 0.05% 且恐贪高于 80 → 暂停加码、分批止盈；总分 ≤ −3 且恐贪低于 20 → 可执行预设加码；总分 ≥ +4 → 正常定投不追加；其余 → 正常定投。</li>
+      <li>数据来源：Binance 现货日线、永续资金费率与未平仓量；alternative.me 恐惧贪婪指数；Yahoo Finance 美元指数与纳斯达克综合指数；ETF 净流入由 agent 联网检索。本页只做信息汇总，不构成投资建议。</li>
+    </ul>
+  </details>
+</div>
+
+<script>
+  dash.calc('latest', {
+    title: '最新一天',
+    description: '按日期排序后取最后一行（最近一根已收盘日线）。',
+    inputs: ['btc_daily'],
+    fn: (daily) => {
+      const sorted = daily.slice().sort((a, b) => (a.date < b.date ? -1 : 1));
+      return sorted.length ? [sorted[sorted.length - 1]] : [];
+    }
+  });
+
+  dash.calc('scorecard', {
+    title: '7 项打分明细',
+    description: '把最新一天的各项数值和得分整理成 7 行。',
+    inputs: ['btc_daily'],
+    fn: (daily) => {
+      const sorted = daily.slice().sort((a, b) => (a.date < b.date ? -1 : 1));
+      const r = sorted[sorted.length - 1];
+      if (!r) return [];
+      const money = (v) => (v == null ? '—' : '$' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }));
+      const pct = (v, d = 2) => (v == null ? '—' : (v > 0 ? '+' : '') + Number(v).toFixed(d) + '%');
+      return [
+        { indicator: '价格 vs 200 日均线', value: money(r.close) + ' / ' + money(r.ma200) + '（' + pct(r.ma200_dist_pct) + '）', rule: '高 2%+ 且均线上行 +1；低 2%+ 且均线下行 −1', score: r.s_ma200 },
+        { indicator: '价格 vs STH 成本（近似）', value: money(r.sth_cost_proxy) + '（' + pct(r.sth_dist_pct) + '）', rule: '高 3%+ 记 +1；低 3%+ 记 −1', score: r.s_sth },
+        { indicator: 'ETF 净流入', value: r.etf_flow_musd == null ? '未获取' : (r.etf_flow_musd > 0 ? '+' : '') + r.etf_flow_musd + ' 百万美元（' + (r.etf_date || '') + '）', rule: '> +200 记 +1；< −200 记 −1', score: r.s_etf },
+        { indicator: '资金费率', value: r.funding_pct == null ? '—' : Number(r.funding_pct).toFixed(4) + '%', rule: '0–0.01% 记 +1；> 0.05% 或 < −0.01% 记 −1', score: r.s_funding },
+        { indicator: 'OI 24 小时变化', value: r.oi_change_pct == null ? '—' : pct(r.oi_change_pct) + '（价格 ' + pct(r.change_pct) + '）', rule: '横盘且 OI > +10% 记 −1；价涨且 OI +2–10% 记 +1', score: r.s_oi },
+        { indicator: '恐惧贪婪指数', value: r.fng == null ? '—' : String(r.fng), rule: '< 25 记 +1；> 75 记 −1', score: r.s_fng },
+        { indicator: '宏观（美元/纳指）', value: 'DXY ' + pct(r.dxy_change_pct) + '，纳指 ' + pct(r.nasdaq_change_pct), rule: 'DXY 跌且纳指涨 +1；DXY 涨且纳指跌超 1% −1', score: r.s_macro }
+      ];
+    }
+  });
+</script>
+
+<script>
+  window.bdParse = d3.utcParse('%Y-%m-%d');
+  window.bdSorted = function () {
+    const d = dash.data('btc_daily');
+    if (d.status !== 'ok') return { status: d.status, rows: [] };
+    return { status: 'ok', rows: d.data.slice().sort((a, b) => (a.date < b.date ? -1 : 1)) };
+  };
+  window.bdPlaceholder = function (el, status) {
+    el.replaceChildren();
+    el.textContent = status === 'error' ? '数据加载失败' : '—';
+  };
+  window.bdSigned = function (v, digits, suffix) {
+    if (v == null) return '—';
+    return (v > 0 ? '+' : '') + Number(v).toFixed(digits) + (suffix || '');
+  };
+
+  // 通用折线图 / 柱状图（含提示框）
+  window.bdChart = function (el, opt) {
+    el.replaceChildren();
+    const rows = opt.rows.filter((r) => opt.series.some((s) => r[s.key] != null));
+    if (!rows.length) { el.textContent = opt.empty || '暂无数据'; return; }
+    const W = Math.max(260, el.clientWidth || 600), H = opt.height || 220;
+    const m = { t: 10, r: 12, b: 24, l: 8 };
+    const x = d3.scaleUtc().domain(d3.extent(rows, (r) => bdParse(r.date))).range([0, 1]);
+    const vals = rows.flatMap((r) => opt.series.map((s) => r[s.key])).filter((v) => v != null).map(Number).concat((opt.refs || []).map((r) => r.y));
+    let dom = opt.domain || d3.extent(vals);
+    if (opt.bars) dom = [Math.min(0, dom[0]), Math.max(0, dom[1])];
+    const y = d3.scaleLinear().domain(dom).nice().range([H - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', opt.label);
+    // 先画 y 轴以测量宽度
+    const gy = svg.append('g').attr('class', 'bd-axis');
+    gy.call(d3.axisLeft(y).ticks(5).tickFormat(opt.yFmt).tickSize(0));
+    let maxw = 0; gy.selectAll('text').each(function () { maxw = Math.max(maxw, this.getComputedTextLength ? this.getComputedTextLength() : 30); });
+    m.l = Math.ceil(maxw) + 10;
+    gy.attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(opt.yFmt).tickSize(-(W - m.l - m.r)));
+    gy.select('.domain').remove(); gy.selectAll('line').attr('class', 'bd-gridline');
+    x.range([m.l + (opt.bars ? 4 : 0), W - m.r - (opt.bars ? 4 : 0)]);
+    svg.append('g').attr('class', 'bd-axis').attr('transform', `translate(0,${H - m.b})`)
+      .call(d3.axisBottom(x).ticks(Math.max(2, Math.floor((W - m.l) / 80))).tickFormat(d3.utcFormat('%m-%d')).tickSizeOuter(0));
+    (opt.refs || []).forEach((ref) => {
+      if (ref.y < y.domain()[0] || ref.y > y.domain()[1]) return;
+      svg.append('line').attr('class', 'bd-ref').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(ref.y)).attr('y2', y(ref.y));
+      svg.append('text').attr('class', 'bd-reftext').attr('x', W - m.r).attr('y', y(ref.y) - 3).attr('text-anchor', 'end').text(ref.label);
+    });
+    if (opt.bars) {
+      const s = opt.series[0];
+      const step = (W - m.l - m.r) / Math.max(1, (x.domain()[1] - x.domain()[0]) / 864e5 + 1);
+      const bw = Math.max(1, Math.min(14, step * 0.7));
+      svg.append('g').selectAll('rect').data(rows.filter((r) => r[s.key] != null)).join('rect')
+        .attr('x', (r) => x(bdParse(r.date)) - bw / 2).attr('width', bw)
+        .attr('y', (r) => y(Math.max(0, r[s.key]))).attr('height', (r) => Math.abs(y(r[s.key]) - y(0)))
+        .style('fill', (r) => (opt.barColor ? opt.barColor(r[s.key]) : dash.colors[0]));
+    } else {
+      opt.series.forEach((s) => {
+        const line = d3.line().defined((r) => r[s.key] != null).x((r) => x(bdParse(r.date))).y((r) => y(r[s.key]));
+        svg.append('path').datum(rows).attr('d', line).style('fill', 'none').style('stroke', s.color).style('stroke-width', s.width || 1.5);
+      });
+    }
+    // 提示框
+    const tip = document.createElement('div'); tip.className = 'bd-tip'; tip.hidden = true; el.appendChild(tip);
+    const guide = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').style('display', 'none');
+    const bis = d3.bisector((r) => bdParse(r.date)).center;
+    svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).style('fill', 'transparent')
+      .on('pointermove', (ev) => {
+        const [px] = d3.pointer(ev); const r = rows[bis(rows, x.invert(px))]; if (!r) return;
+        const cx = x(bdParse(r.date)); guide.attr('x1', cx).attr('x2', cx).style('display', null);
+        tip.replaceChildren();
+        const dd = document.createElement('div'); dd.className = 'bd-tipdate'; dd.textContent = r.date; tip.appendChild(dd);
+        opt.series.forEach((s) => { const line = document.createElement('div'); line.textContent = s.label + '：' + (r[s.key] == null ? '—' : opt.tipFmt(r[s.key])); tip.appendChild(line); });
+        tip.hidden = false;
+        const tw = tip.offsetWidth; tip.style.left = Math.max(0, Math.min(W - tw, cx + 10 > W - tw ? cx - tw - 10 : cx + 10)) + 'px'; tip.style.top = m.t + 'px';
+      })
+      .on('pointerleave', () => { tip.hidden = true; guide.style('display', 'none'); });
+  };
+</script>
+
+<script>
+  const money0 = (v) => '$' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const latestRow = () => { const d = dash.data('latest'); return d.status === 'ok' && d.data.length ? d.data[0] : null; };
+  const latestStatus = () => dash.data('latest').status;
+  const scoreClass = (v) => (v > 0 ? 'bd-pos' : v < 0 ? 'bd-neg' : '');
+
+  const simple = (name, fmt, cls) => dash.draw(name, (el) => {
+    el.classList.remove('dash-skeleton');
+    const r = latestRow();
+    if (!r) { bdPlaceholder(el, latestStatus()); return; }
+    el.textContent = fmt(r);
+    if (cls) { el.classList.remove('bd-pos', 'bd-neg'); const c = cls(r); if (c) el.classList.add(c); }
+  });
+  simple('t_date', (r) => r.date);
+  simple('t_close', (r) => money0(r.close));
+  simple('t_score', (r) => (r.score > 0 ? '+' : '') + r.score, (r) => scoreClass(r.score));
+  simple('t_action', (r) => r.action);
+  simple('c_close', (r) => money0(r.close));
+  simple('c_chg', (r) => bdSigned(r.change_pct, 2, '%'), (r) => scoreClass(r.change_pct));
+  simple('c_score', (r) => (r.score > 0 ? '+' : '') + r.score, (r) => scoreClass(r.score));
+  simple('c_action', (r) => r.action);
+  simple('c_fng', (r) => (r.fng == null ? '—' : String(r.fng)));
+
+  dash.draw('score_rows', (tb) => {
+    const d = dash.data('scorecard');
+    tb.replaceChildren();
+    if (d.status !== 'ok') return;
+    d.data.forEach((row) => {
+      const tr = document.createElement('tr');
+      [['indicator', ''], ['value', ''], ['rule', ''], ['score', 'bd-num']].forEach(([k, c]) => {
+        const td = document.createElement('td'); if (c) td.className = c;
+        td.textContent = k === 'score' ? (row.score > 0 ? '+' : '') + row.score : row[k];
+        if (k === 'score') { const sc = scoreClass(row.score); if (sc) td.classList.add(sc); }
+        tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+  });
+
+  dash.draw('triggers', (ul) => {
+    ul.replaceChildren();
+    const r = latestRow();
+    if (!r || !r.triggers) return;
+    String(r.triggers).split('；').filter(Boolean).forEach((t) => { const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+  });
+
+  dash.onData(() => {
+    const r = latestRow();
+    document.querySelectorAll('#etf-missing').forEach((p) => { p.hidden = !(r && r.etf_flow_musd == null); });
+    document.querySelectorAll('#no-triggers').forEach((p) => { p.hidden = !(r && !r.triggers); });
+    document.querySelectorAll('#overheat-note').forEach((p) => { p.hidden = !(r && r.overheat); });
+    document.querySelectorAll('[data-key-color]').forEach((k) => { k.style.borderTopColor = dash.colors[+k.getAttribute('data-key-color')]; });
+  });
+
+  const short$ = (v) => '$' + d3.format('.3~s')(v).replace('k', 'K');
+  dash.draw('price_chart', (el) => {
+    const s = bdSorted(); if (s.status !== 'ok') { bdPlaceholder(el, s.status); return; }
+    bdChart(el, { rows: s.rows, height: 260, label: '比特币收盘价与 50 日、200 日均线及 STH 成本近似线', yFmt: short$, tipFmt: money0,
+      series: [
+        { key: 'close', label: '收盘价', color: dash.colors[0], width: 2 },
+        { key: 'ma200', label: '200 日均线', color: dash.colors[1] },
+        { key: 'sth_cost_proxy', label: 'STH 成本（近似）', color: dash.colors[2] },
+        { key: 'ma50', label: '50 日均线', color: dash.colors[3] }
+      ] });
+  });
+  dash.draw('score_chart', (el) => {
+    const s = bdSorted(); if (s.status !== 'ok') { bdPlaceholder(el, s.status); return; }
+    bdChart(el, { rows: s.rows, bars: true, domain: [-7, 7], label: '每日总分柱状图', yFmt: d3.format('+d'), tipFmt: (v) => (v > 0 ? '+' : '') + v,
+      refs: [{ y: 4, label: '+4' }, { y: -3, label: '−3' }],
+      barColor: (v) => (v < 0 ? 'var(--cds-chart-status-critical)' : dash.colors[0]),
+      series: [{ key: 'score', label: '总分' }] });
+  });
+  dash.draw('fng_chart', (el) => {
+    const s = bdSorted(); if (s.status !== 'ok') { bdPlaceholder(el, s.status); return; }
+    bdChart(el, { rows: s.rows, domain: [0, 100], label: '恐惧贪婪指数走势', yFmt: d3.format('d'), tipFmt: (v) => String(v),
+      refs: [{ y: 25, label: '恐惧 25' }, { y: 75, label: '贪婪 75' }],
+      series: [{ key: 'fng', label: '恐贪指数', color: dash.colors[0], width: 2 }] });
+  });
+  dash.draw('funding_chart', (el) => {
+    const s = bdSorted(); if (s.status !== 'ok') { bdPlaceholder(el, s.status); return; }
+    bdChart(el, { rows: s.rows, bars: true, label: '资金费率日均柱状图', yFmt: (v) => d3.format('.3~f')(v) + '%', tipFmt: (v) => Number(v).toFixed(4) + '%',
+      refs: [{ y: 0.01, label: '0.01%' }, { y: 0.05, label: '0.05%' }],
+      barColor: (v) => (v > 0.05 || v < -0.01 ? 'var(--cds-chart-status-critical)' : dash.colors[0]),
+      series: [{ key: 'funding_pct', label: '资金费率' }] });
+  });
+  dash.draw('etf_chart', (el) => {
+    const s = bdSorted(); if (s.status !== 'ok') { bdPlaceholder(el, s.status); return; }
+    bdChart(el, { rows: s.rows, bars: true, label: '现货 ETF 每日净流入柱状图', empty: '暂无 ETF 数据，每日 agent 运行后会逐日补充。',
+      yFmt: (v) => d3.format('~s')(v), tipFmt: (v) => (v > 0 ? '+' : '') + v + ' 百万美元',
+      refs: [{ y: 200, label: '+200' }, { y: -200, label: '−200' }],
+      barColor: (v) => (v < 0 ? 'var(--cds-chart-status-critical)' : dash.colors[0]),
+      series: [{ key: 'etf_flow_musd', label: '净流入' }] });
+  });
+
+  dash.draw('recent', (tb) => {
+    tb.replaceChildren();
+    const s = bdSorted(); if (s.status !== 'ok') return;
+    s.rows.slice(-14).reverse().forEach((r) => {
+      const tr = document.createElement('tr');
+      const cells = [
+        [r.date, ''], [money0(r.close), 'bd-num'], [bdSigned(r.change_pct, 2, ''), 'bd-num ' + scoreClass(r.change_pct)],
+        [(r.score > 0 ? '+' : '') + r.score, 'bd-num ' + scoreClass(r.score)], [r.action, ''],
+        [r.etf_flow_musd == null ? '—' : String(r.etf_flow_musd), 'bd-num'], [r.etf_source || '—', ''], [r.triggers || '—', '']
+      ];
+      cells.forEach(([t, c]) => { const td = document.createElement('td'); td.className = c.trim(); td.textContent = t; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+  });
+</script>
